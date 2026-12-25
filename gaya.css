@@ -315,7 +315,7 @@ body.draw .stk{pointer-events:none}
 [data-tema] :is(#top,#suara){border-color:#fff6e640}
 [data-tema] #state.bad{color:#ffd2c9}
 [data-tema] #rail button[aria-pressed=true],[data-tema] #rail button[aria-pressed=true] .ar{color:var(--wine)}
-[data-tema] #rail button:hover:not([aria-pressed=true]){background:#ffffff26}[data-tema] #sbar{color:var(--terang)}
+[data-tema] #rail button:hover:not([aria-pressed=true]){background:#ffffff26}[data-tema] #sbar button{color:var(--terang)}
 [data-tema] :is(#main>.wait,#pick,.mun label){color:var(--terang)}[data-tema] :is(#pick,.mun,.wait) :is(select,input,.btn){color:var(--ink)}
 [data-tema] #suara :is(a,span,button){color:var(--terang)}[data-tema] #suara [data-p=jeda]{background:var(--terang);color:var(--wine)}
 @media(max-width:640px){[data-tema] :is(#rail,#suara){box-shadow:0 0 0 1.5px #fff6e659,0 4px 16px #0005}}
