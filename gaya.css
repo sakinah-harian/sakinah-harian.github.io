@@ -326,3 +326,5 @@ body.draw .stk{pointer-events:none}
 @media(max-width:640px){#tema{order:2;min-height:34px;font-size:13px;padding:0 11px}}
 [data-tema] .mz .bunyi{color:var(--wine);background:var(--sand)}
 @media(min-width:641px) and (max-width:1000px){#tema span{display:none}#tema{min-width:36px;padding:0;justify-content:center}#tema i{width:18px;height:18px}}
+/* WebKit (iPad/iPhone) merentangkan dialog setinggi layar bila atas dan bawahnya terkunci; posisi ini membuat tingginya mengikuti isi */
+dialog.kotak{position:fixed;inset:50% 0 auto;margin:0 auto;transform:translateY(-50%);height:auto;max-height:calc(100dvh - 40px);width:min(400px,calc(100% - 40px));overflow:auto;align-content:start;grid-auto-rows:max-content}
