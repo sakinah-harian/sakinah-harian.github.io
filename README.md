@@ -1,4 +1,4 @@
-# Jurnal Tadabbur Qur'an
+# Sakinah Harian
 
 Aplikasi web jurnal Al-Qur'an per ayat. Bisa diketik atau ditulis dengan pencil, dipasang di Layar Utama, dibuka offline, dan disinkronkan antarperangkat.
 
