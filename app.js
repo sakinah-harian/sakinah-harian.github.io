@@ -5,7 +5,7 @@ const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [..
 const main = $('#main'), rail = $('#rail'), clone = o => o === undefined ? undefined : JSON.parse(JSON.stringify(o));
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-const tglId = s => { const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(s || ''); return m ? new Date(+m[1], m[2] - 1, +m[3]).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }) : ''; };
+const tglId = (s, bln = 'long') => { const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(s || ''); return m ? new Date(+m[1], m[2] - 1, +m[3]).toLocaleDateString('id-ID', { day: 'numeric', month: bln, year: 'numeric' }) : ''; };
 const nama = v => { const [s, a] = v.split(':'); return `${SURAT[s - 1][0]}: ${a}`; };
 const eid = v => 'e-' + v.replace(':', '-');
 const sah = (s, a) => s >= 1 && s <= 114 && a >= 1 && a <= SURAT[s - 1][2];
@@ -57,7 +57,8 @@ function ubah(id, fn, k = '') {
 function balik(dari, ke) {
   const id = cur.id; if (!dari[id]?.length) return;
   (ke[id] ||= []).push(clone(docs.get(id)));
-  const d = dari[id].pop(); lastK = '';
+  let d = dari[id].pop(); lastK = '';
+  if (id === 'profil') { const kini = P(); d = clone(d) || {}; for (const f of ['kh', 'khs', 'baca']) if (kini[f] === undefined) delete d[f]; else d[f] = clone(kini[f]); }
   if (d) { d.up = Date.now(); docs.set(id, d); } else docs.delete(id);
   dirty.add(id); simpanNanti(); gambar(); tombolUndo();
 }
@@ -383,7 +384,7 @@ function layak(id, d) {
   for (const f of ['th', 'ti', 'les', 'tr', 'lg', 'notes', 'think', 'pause', 'q', 'qt', 'step', 'need', 'r10', 'r20', 'r30', 'doa']) if (d[f] !== undefined && !(objek(d[f]) && (d[f].t === undefined || typeof d[f].t === 'string') && Array.isArray(d[f].m) && d[f].m.every(x => Array.isArray(x) && Number.isInteger(x[0]) && Number.isInteger(x[1]) && /^[pvygbu ]+$/.test(x[2])))) return false;
   if (d.st !== undefined && !(Array.isArray(d.st) && d.st.every(x => objek(x) && NAMA[x.k] && typeof x.q === 'string' && [x.x, x.y, x.w].every(Number.isFinite)))) return false;
   if (d.ink !== undefined && !(objek(d.ink) && Object.values(d.ink).every(a => Array.isArray(a) && a.every(x => objek(x) && /^-?\d+,-?\d+( -?\d+,-?\d+)*$/.test(x.p))))) return false;
-  if (id === 'profil') return d.days === undefined || (objek(d.days) && Object.entries(d.days).every(([n, x]) => +n >= 1 && +n <= 30 && objek(x) && /^\d+:\d+$/.test(x.v) && sah(...x.v.split(':').map(Number)))) && (d.ns === undefined || sah(d.ns, d.na || 1));
+  if (id === 'profil') return (d.kh === undefined || (objek(d.kh) && TGL.test(d.kh.t))) && (d.khs === undefined || Array.isArray(d.khs)) && (d.days === undefined || (objek(d.days) && Object.entries(d.days).every(([n, x]) => +n >= 1 && +n <= 30 && objek(x) && /^\d+:\d+$/.test(x.v) && sah(...x.v.split(':').map(Number)))) && (d.ns === undefined || sah(d.ns, d.na || 1)));
   return Number.isInteger(d.s) && Number.isInteger(d.a) && sah(d.s, d.a) && id === `e-${d.s}-${d.a}`;
 }
 async function pulihkan(file) {
@@ -446,8 +447,9 @@ function halQuran() {
   main.innerHTML = `<div class="sheet list"><div class="deco pita">${G.pita()}</div><div class="deco mawar">${G.mawar()}</div><h1>Al-Qur'an</h1>
   ${b ? `<a class="qlj" href="#quran-${b[0]}-${b[1]}"><span>Lanjutkan membaca</span><b>${esc(SURAT[b[0] - 1][0])}, ayat ${b[1]}</b></a>` : ''}
   <a class="qlj bku" href="#buku"><span>Mode buku</span><b>Buka mushaf${+localStorage.getItem(HB) ? ', halaman ' + +localStorage.getItem(HB) : ''}</b></a>
+  <a class="qlj bku" href="#khatam"><span>Target khatam</span><b>${khatam() ? ketKhatam(khatam()) : 'Buat target khatam'}</b></a>
   <input id="cariq" type="search" placeholder="Cari surat, misalnya Yasin atau 36" aria-label="Cari surat">
-  <div class="qd">${SURAT.map((x, i) => `<a href="#quran-${i + 1}" data-c="${polos(x[0] + x[1])}"><i>${i + 1}</i><span><b>${esc(x[0])}</b><small>${esc(x[1])}, ${x[2]} ayat</small></span></a>`).join('')}</div><p id="nihilq" class="src" hidden>Surat tidak ditemukan. Coba ejaan lain atau nomor suratnya.</p><p class="src">Mode buku: mushaf Madinah dari King Fahd Complex, hurufnya dimuat dari Quran.com. Versi 18.</p></div>`;
+  <div class="qd">${SURAT.map((x, i) => `<a href="#quran-${i + 1}" data-c="${polos(x[0] + x[1])}"><i>${i + 1}</i><span><b>${esc(x[0])}</b><small>${esc(x[1])}, ${x[2]} ayat</small></span></a>`).join('')}</div><p id="nihilq" class="src" hidden>Surat tidak ditemukan. Coba ejaan lain atau nomor suratnya.</p><p class="src">Mode buku: mushaf Madinah dari King Fahd Complex, hurufnya dimuat dari Quran.com. Versi 19.</p></div>`;
 }
 async function halBaca(s, a, k) {
   cur = { id: '', def: {} }; let r;
@@ -466,7 +468,7 @@ async function halBaca(s, a, k) {
 }
 const keAyat = n => $('#qa-' + n)?.scrollIntoView({ block: 'start' });
 function tandaiBaca(v) {
-  const lama = P().baca, [, n] = v.split(':'); ubah('profil', p => { p.baca = lama === v ? '' : v; });
+  const lama = P().baca, [, n] = v.split(':'); ubahP(p => { p.baca = lama === v ? '' : v; });
   $$('.qa', main).forEach(x => { const t = x.id === 'qa-' + n && lama !== v; x.classList.toggle('tanda', t); $('[data-baca]', x).textContent = t ? 'Terakhir dibaca ✓' : 'Tandai terakhir dibaca'; });
   const m = $('.may [data-baca]', main); if (m) m.textContent = lama !== v ? 'Terakhir dibaca ✓' : 'Tandai';
   if (lama !== v) tip(`Ditandai: ${nama(v)}.`);
@@ -575,6 +577,93 @@ function suaraBuku(ikut) {
 addEventListener('resize', () => { if ($('.mus', main) && bk && lebarDua() !== bk.dua) gbrBuku(); });
 addEventListener('keydown', e => { if (!$('.mus', main) || e.target.matches('input,select')) return; if (e.key === 'ArrowLeft') balikHal(1); else if (e.key === 'ArrowRight') balikHal(-1); else if (e.key === 'Escape') tutupAyat(); else if ((e.key === 'Enter' || e.key === ' ') && e.target.dataset?.ay) { e.preventDefault(); bukaAyat(e.target.dataset.ay); } });
 
+/* ---------- target khatam: P().kh = { n: jumlah halaman mushaf, h: sudah sampai halaman, a: halaman awal, m: mulai, t: target, log: {tanggal: halaman}, s: tanggal selesai } ---------- */
+const TGL = /^\d{4}-\d\d-\d\d$/, hariKe = s => { const [y, m, d] = s.split('-').map(Number); return Date.UTC(y, m - 1, d) / 864e5; };
+const plusHari = n => { const d = new Date(); return iso(new Date(d.getFullYear(), d.getMonth(), d.getDate() + n)); };
+const bulat = (x, a, b) => Math.min(b, Math.max(a, Math.round(+x) || 0));
+// Khatam, ayat terakhir dibaca, dan riwayatnya tidak ikut diurungkan oleh tombol Urungkan di halaman jurnal.
+const ubahP = fn => { ubah('profil', fn); undoS.profil?.pop(); tombolUndo(); };
+function khatam() {
+  const k = P().kh; if (!objek(k) || !TGL.test(k.t)) return null;
+  const n = bulat(k.n, 1, 3000), h = bulat(k.h, 0, n), kini = iso(new Date()), log = objek(k.log) ? k.log : {};
+  const lalu = Object.keys(log).filter(x => x < kini).sort().pop(), awal = Math.min(h, bulat(lalu ? log[lalu] : k.a, 0, n)), sisa = hariKe(k.t) - hariKe(kini) + 1;
+  const sampai = Math.min(n, awal + Math.ceil((n - awal) / Math.max(1, sisa)));
+  return { n, h, awal, sisa, sampai, t: k.t, usai: h >= n, cukup: h >= sampai };
+}
+const batang = (a, b) => `<span class="btg" role="img" aria-label="${Math.floor(a / b * 100)} persen"><span style="width:${a / b * 100}%"></span></span>`;
+const ketKhatam = k => k.usai ? 'Alhamdulillah, khatam selesai' : k.sisa < 1 ? 'Tanggal target sudah lewat' : k.cukup ? 'Target hari ini tercapai' : `Baca sampai halaman ${k.sampai}`;
+const catatHal = k => `<form class="cth" data-form="catat"><label for="kh-h">Sudah sampai halaman</label><div><input id="kh-h" type="number" inputmode="numeric" min="0" max="${k.n}" value="${k.h}" required><button class="btn wine">Simpan</button></div></form>`;
+function simpanHal(h) {
+  const k = khatam(); if (!k) return; h = bulat(h, 0, k.n); const kini = iso(new Date());
+  ubahP(p => { const x = p.kh; x.h = h; x.log = Object.fromEntries(Object.entries({ ...x.log, [kini]: h }).sort().slice(-60)); if (h >= k.n) x.s ||= kini; else delete x.s; });
+  const b = khatam(); document.activeElement?.blur(); gambar(); tip(b.usai ? 'Alhamdulillah, khatam selesai.' : b.cukup && b.sisa > 0 ? 'Tersimpan. Target hari ini tercapai.' : 'Tersimpan.');
+}
+let khUbah = false;
+function halKhatam() {
+  cur = { id: '', def: {} }; const k = khatam(), ke = (Array.isArray(P().khs) ? P().khs.length : 0) + 1, hb = +localStorage.getItem(HB) || 0;
+  const kepala = `<div class="sheet list"><div class="deco pita">${G.pita()}</div><div class="deco mawar">${G.mawar()}</div><h1>Khatam</h1>`, kaki = `<div class="foot"><span></span><a class="back" href="#hari">Kembali ke Hari Ini <span class="mini">${G.mawar()}</span></a></div></div>`;
+  if (!ready) { main.innerHTML = '<p class="wait">Memuat catatan…</p>'; return; }
+  if (!k || khUbah) {
+    main.innerHTML = kepala + `<p class="asp">Bisa untuk mushaf fisik maupun mode buku. Cukup catat halaman terakhir yang dibaca.</p>
+    <form class="khf" data-form="target"><label>Jumlah halaman mushaf<input id="kh-n" type="number" inputmode="numeric" min="1" max="3000" value="${k?.n || 604}" required><small>Sesuaikan dengan mushaf yang dipakai.</small></label>
+    <label>Sudah dibaca sampai halaman<input id="kh-a" type="number" inputmode="numeric" min="0" max="3000" value="${k?.h || 0}" required><small>Isi 0 jika mulai dari awal.</small></label>
+    <label>Target selesai<input id="kh-t" type="date" min="${iso(new Date())}" value="${k && k.sisa > 0 ? k.t : plusHari(29)}" required></label>
+    <div class="khc">${[[30, '30 hari'], [60, '60 hari'], [90, '90 hari'], [365, '1 tahun']].map(([n, t]) => `<button type="button" class="btn line" data-lama="${n}">${t}</button>`).join('')}</div>
+    <p id="kh-k" role="status"></p><button class="btn wine">Simpan target</button>${k ? '<button type="button" class="txt" data-kh="batal">Batal</button>' : ''}</form>` + kaki;
+    return kiraKhatam();
+  }
+  main.innerHTML = kepala + `${ke > 1 ? `<p class="asp">Khatam ke-${ke}</p>` : ''}
+  <div class="khs"><b>${ketKhatam(k)}</b>${batang(k.h, k.n)}<span>Halaman ${k.h} dari ${k.n} (${Math.floor(k.h / k.n * 100)}%)</span></div>
+  ${k.usai ? '<button class="btn wine" data-kh="baru">Mulai khatam baru</button>' : `${k.sisa > 0 ? `<dl class="khd"><div><dt>Hari ini</dt><dd>${k.sampai - k.awal} halaman</dd></div><div><dt>Sisa</dt><dd>${k.sisa} hari</dd></div><div><dt>Selesai</dt><dd>${esc(tglId(k.t, 'short'))}</dd></div></dl>` : '<p>Atur ulang tanggalnya untuk melanjutkan. Halaman yang sudah dibaca tetap tersimpan.</p>'}
+  ${catatHal(k)}${k.n === 604 && hb > k.h ? `<button class="btn line" data-hb="${hb}">Pakai halaman mode buku (${hb})</button>` : ''}`}
+  <div class="kha"><button class="txt" data-kh="ubah">${k.usai ? 'Perbaiki catatan' : 'Ubah target'}</button><button class="txt" data-kh="hapus">Hapus target</button></div>` + kaki;
+}
+function kiraKhatam() {
+  const e = $('#kh-k'), n = +$('#kh-n').value, a = +$('#kh-a').value, t = $('#kh-t').value, sisa = TGL.test(t) ? hariKe(t) - hariKe(iso(new Date())) + 1 : 0;
+  e.textContent = n > 0 && a < n && sisa > 0 ? `Sekitar ${Math.ceil((n - a) / sisa)} halaman per hari selama ${sisa} hari.` : '';
+  $$('[data-lama]', main).forEach(b => b.setAttribute('aria-pressed', +b.dataset.lama === sisa));
+}
+function aksiKhatam(x) {
+  const lama = clone(P().kh);
+  if (x === 'ubah') { khUbah = true; return gambar(); }
+  if (x === 'batal') { khUbah = false; return gambar(); }
+  if (x === 'baru') ubahP(p => { p.khs = [...(Array.isArray(p.khs) ? p.khs : []), p.kh.s || iso(new Date())].slice(-200); delete p.kh; });
+  if (x === 'hapus') { ubahP(p => { delete p.kh; }); tip('Target dihapus.', 'Batalkan', () => { ubahP(p => { p.kh = lama; }); if (/^#(khatam|hari)?$/.test(location.hash)) gambar(); }); }
+  main.scrollTop = 0; gambar();
+}
+main.addEventListener('submit', e => {
+  e.preventDefault(); if (!ready) return; const x = e.target.dataset.form;
+  if (x === 'catat') return simpanHal($('#kh-h').value);
+  if (x !== 'target') return; const n = bulat($('#kh-n').value, 1, 3000), a = bulat($('#kh-a').value, 0, 3000), t = $('#kh-t').value, kini = iso(new Date());
+  if (a >= n) return tip('Halaman yang sudah dibaca harus kurang dari jumlah halaman mushaf.');
+  if (!TGL.test(t) || t < kini) return tip('Pilih tanggal target mulai hari ini.');
+  ubahP(p => { p.kh = { n, h: a, a, m: kini, t, log: {} }; }); khUbah = false; document.activeElement?.blur(); main.scrollTop = 0; gambar(); tip('Target disimpan.');
+});
+
+/* ---------- hari ini ---------- */
+let hariTampil = '';
+const waktuDz = () => { const j = new Date().getHours(); return j >= 3 && j < 11 ? 'pagi' : j >= 15 && j < 21 ? 'petang' : j >= 21 || j < 3 ? 'tidur' : ''; };
+function halHari() {
+  cur = { id: '', def: {} }; const kini = new Date(), w = waktuDz(), g = DZIKIR.find(x => x.id === w), b = akhirBaca(), k = khatam(), days = P().days || {}; hariTampil = iso(kini) + w;
+  const kartu = (href, label, judul, ket, a, t) => `<a href="#${href}" class="${t && a >= t ? 'ok' : ''}"><small>${label}</small><b>${esc(judul)}</b><span>${esc(ket)}</span>${t ? batang(a, t) : ''}</a>`;
+  let n = 1; while (n <= 30 && days[n]?.done) n++; const v = days[n]?.v, d = v && docs.get(eid(v)), tulisan = d && (['notes', 'think', 'pause'].some(f => d[f]?.t) || Object.values(d.ink || {}).some(x => x.length));
+  const [a, t] = g ? selesaiDz(g, hitung()) : [0, 0];
+  main.innerHTML = `<div class="sheet list"><div class="deco pita">${G.pita()}</div><div class="deco mawar">${G.mawar()}</div><h1>Hari Ini</h1><p class="asp">${kini.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p>
+  ${ready ? `<div class="hri">${g ? kartu('dz-' + g.id, 'Dzikir &amp; doa', g.n, t && a >= t ? 'Selesai' : a ? `${a} dari ${t} selesai` : `${g.isi.length} bacaan`, a, t) : kartu('dzikir', 'Dzikir &amp; doa', 'Kumpulan doa', 'Doa setelah shalat dan doa harian')}
+  ${n > 30 ? kartu('tracker', 'Jurnal', 'Tantangan 30 hari selesai', 'Lihat pelacak jurnal', 30, 30) : kartu('h-' + n, `Jurnal hari ke-${n}`, v ? nama(v) : 'Buka ayat hari ini', tulisan ? 'Sudah ditulis, belum ditandai selesai' : 'Belum ditulis')}
+  ${b ? kartu(`quran-${b[0]}-${b[1]}`, "Al-Qur'an", `${SURAT[b[0] - 1][0]}, ayat ${b[1]}`, 'Lanjutkan membaca') : kartu('quran', "Al-Qur'an", 'Mulai membaca', 'Pilih surat')}
+  ${k ? kartu('khatam', 'Target khatam', ketKhatam(k), `Halaman ${k.h} dari ${k.n}${k.usai || k.sisa < 1 ? '' : `, sisa ${k.sisa} hari`}`, k.h, k.n) : kartu('khatam', 'Target khatam', 'Buat target khatam', 'Untuk mushaf fisik atau mode buku')}</div>
+  ${k && !k.usai ? catatHal(k) : ''}` : '<p class="asp">Memuat catatan…</p>'}</div>`;
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && ready && /^#?(hari)?$/.test(location.hash) && iso(new Date()) + waktuDz() !== hariTampil && !document.activeElement?.closest('input')) gambar(); });
+
+/* ---------- ukuran huruf: tersimpan di tiap perangkat ---------- */
+const UH = 'jurnal-quran-huruf', UK = { ar: [['.85', 85], ['1', 100], ['1.2', 120], ['1.4', 140], ['1.65', 165]], tx: [['1', 100], ['1.15', 115], ['1.3', 130], ['1.5', 150]] };
+let uk = { ar: 1, tx: 0 }; try { const x = JSON.parse(localStorage.getItem(UH)); for (const k in uk) if (UK[k][x?.[k]]) uk[k] = x[k]; } catch {}
+const pasangHuruf = () => { for (const k in uk) document.documentElement.style.setProperty('--' + k, UK[k][uk[k]][0]); };
+pasangHuruf();
+const barisHuruf = (k, n) => `<div class="uh" data-uk="${k}" role="group" aria-label="Ukuran ${n.toLowerCase()}"><span>${n}</span><button data-uh="-1" aria-label="Perkecil">A−</button><b role="status"></b><button data-uh="1" aria-label="Perbesar">A+</button></div>`;
+const isiHuruf = d => $$('.uh', d).forEach(x => { const k = x.dataset.uk; $('b', x).textContent = UK[k][uk[k]][1] + '%'; $('[data-uh="-1"]', x).disabled = !uk[k]; $('[data-uh="1"]', x).disabled = uk[k] === UK[k].length - 1; });
 /* ---------- tema warna: tersimpan di tiap perangkat ---------- */
 const TM = 'jurnal-quran-tema', TEMA = [['pink', 'Pink', '#fbdbe1', '#f8d3da', '#a8475e'], ['mustard', 'Mustard', '#6b4a08', '#94690f', '#d9a62e'], ['cokelat', 'Cokelat', '#43281a', '#6d4632', '#b98463'], ['ungu', 'Ungu', '#3a2152', '#5d3d7e', '#a883cc']];
 const temaKini = () => document.documentElement.dataset.tema || 'pink';
@@ -584,11 +673,11 @@ function pakaiTema(t) {
 }
 function pilihTema() {
   const d = document.createElement('dialog'); d.className = 'kotak';
-  d.innerHTML = `<h2>Tema warna</h2><div class="tm">${TEMA.map(([k, n, a, b, c]) => `<button data-pilih="${k}" aria-pressed="${k === temaKini()}"><i style="--a:${a};--b:${b};--c:${c}"></i>${n}</button>`).join('')}</div><button class="btn wine" data-selesai>Selesai</button>`;
-  d.onclick = e => { const b = e.target.closest('button'); if (!b) return; if ('selesai' in b.dataset) return d.close(); pakaiTema(b.dataset.pilih); $$('.tm button', d).forEach(x => x.setAttribute('aria-pressed', x === b)); };
-  d.onclose = () => d.remove(); document.body.append(d); d.showModal();
+  d.innerHTML = `<h2>Tampilan</h2><h3>Tema warna</h3><div class="tm">${TEMA.map(([k, n, a, b, c]) => `<button data-pilih="${k}" aria-pressed="${k === temaKini()}"><i style="--a:${a};--b:${b};--c:${c}"></i>${n}</button>`).join('')}</div><h3>Ukuran huruf</h3>${barisHuruf('ar', 'Tulisan Arab')}${barisHuruf('tx', 'Terjemahan')}<div class="uhc"><p class="ayah" lang="ar">اَلْحَمْدُ لِلّٰهِ</p><p class="arti">Segala puji bagi Allah.</p></div><button class="btn wine" data-selesai>Selesai</button>`;
+  d.onclick = e => { const b = e.target.closest('button'); if (!b) return; if ('selesai' in b.dataset) return d.close(); if (b.dataset.uh) { const k = b.parentNode.dataset.uk; uk[k] = bulat(uk[k] + +b.dataset.uh, 0, UK[k].length - 1); pasangHuruf(); isiHuruf(d); try { localStorage.setItem(UH, JSON.stringify(uk)); } catch {} return; } pakaiTema(b.dataset.pilih); $$('.tm button', d).forEach(x => x.setAttribute('aria-pressed', x === b)); };
+  d.onclose = () => d.remove(); isiHuruf(d); document.body.append(d); d.showModal();
 }
-{ const b = document.createElement('button'); b.id = 'tema'; b.innerHTML = '<i></i><span>Tema</span>'; b.setAttribute('aria-label', 'Tema warna'); b.onclick = pilihTema; $('#state').after(b); }
+{ const b = document.createElement('button'); b.id = 'tema'; b.innerHTML = '<i></i><span>Tampilan</span>'; b.setAttribute('aria-label', 'Tampilan: tema dan ukuran huruf'); b.onclick = pilihTema; $('#state').after(b); }
 
 /* ---------- asmaul husna ---------- */
 const SUMBER = { q: () => '', s: e => `Nama ini disebut dalam hadits (HR. ${e.hr}).`, m: () => 'Nama ini ada dalam daftar asmaul husna yang populer. Dalil di atas menunjukkan maknanya, bukan menyebutnya langsung sebagai nama Allah.' };
@@ -624,6 +713,8 @@ function gambar() {
   else if (h === 'quran') { nav = 'quran'; halQuran(); }
   else if ((m = /^buku(?:-(\d+)(?:-(\d+))?)?$/.exec(h)) && (!m[2] || sah(+m[1], +m[2]))) { nav = 'quran'; janji = halBuku(+m[1] || 0, +m[2] || 0, k); }
   else if ((m = /^quran-(\d+)(?:-(\d+))?$/.exec(h)) && sah(+m[1], +(m[2] || 1))) { nav = 'quran'; keA = +m[2] || 0; janji = halBaca(+m[1], keA, k); }
+  else if (!h || h === 'hari') { nav = 'hari'; halHari(); }
+  else if (h === 'khatam') { nav = 'hari'; halKhatam(); }
   else if (h === 'asma') { nav = 'asma'; halAsma(); }
   else if ((m = /^asma-(\d+)$/.exec(h)) && ASMA[m[1]]) { nav = 'asma'; janji = halNama(+m[1], k); }
   else halTracker();
@@ -638,7 +729,7 @@ function rute() {
   if (h === 'ayat') { if (!akhirAyat && !ready) { main.innerHTML = '<p class="wait">Membuka jurnal…</p>'; return; } let n = 1; while (n < 30 && P().days?.[n]?.done) n++; location.replace('#' + (akhirAyat || 'h-' + n)); return; }
   gambar();
 }
-addEventListener('hashchange', () => { tutupTip(); rute(); });
+addEventListener('hashchange', () => { khUbah = false; tutupTip(); rute(); });
 
 main.addEventListener('click', e => {
   if (bk && $('.mur', main)?.contains(e.target)) { if (bk.seret) { bk.seret = false; return; } const y = e.target.closest('[data-ay]'); if (y) return y.dataset.ay === bk.v ? tutupAyat() : bukaAyat(y.dataset.ay); if (!e.target.closest('button')) return tutupAyat(); }
@@ -647,6 +738,9 @@ main.addEventListener('click', e => {
   if (d.mode) { ubah('profil', p => { p.mode = d.mode; if (d.mode === 'urut' && cur.v) [p.ns, p.na] = geser(cur.v, 1).split(':').map(Number); }); return gambar(); }
   if (d.g) return pakai(geser(cur.v, +d.g));
   if (d.del) { const lama = clone(docs.get(d.del)); docs.delete(d.del); dirty.add(d.del); simpanNanti(); halCatatan(); return tip('Catatan dihapus.', 'Batalkan', () => { lama.up = Date.now(); docs.set(d.del, lama); dirty.add(d.del); simpanNanti(); if (location.hash === '#catatan') halCatatan(); }); }
+  if (d.kh) return aksiKhatam(d.kh);
+  if (d.lama) { $('#kh-t').value = plusHari(+d.lama - 1); return kiraKhatam(); }
+  if (d.hb) return simpanHal(d.hb);
   if (d.hit) return ketukDz(b);
   if (d.balik) return balikHal(+d.balik);
   if ('tutupay' in d) return tutupAyat();
@@ -677,7 +771,7 @@ main.addEventListener('change', e => {
   if (t.id === 'p-s') pakai(t.value + ':1');
   if (t.id === 'p-a') pakai($('#p-s').value + ':' + Math.min(+t.max, Math.max(1, Math.round(+t.value) || 1)));
 });
-main.addEventListener('input', e => { if (e.target.id === 'cariq') { const q = polos(e.target.value), no = /^\d+$/.test(q); let n = 0; $$('.qd a', main).forEach((x, i) => { x.hidden = !(no ? String(i + 1).startsWith(q) : x.dataset.c.includes(q)); n += !x.hidden; }); $('#nihilq').hidden = !!n; return; } if (e.target.id !== 'cari') return; const q = e.target.value.toLowerCase().trim(); let n = 0; for (const r of $$('.row', main)) { r.hidden = !r.textContent.toLowerCase().includes(q); n += !r.hidden; } $('#nihil').hidden = !!n; });
+main.addEventListener('input', e => { if (e.target.closest('.khf')) return kiraKhatam(); if (e.target.id === 'cariq') { const q = polos(e.target.value), no = /^\d+$/.test(q); let n = 0; $$('.qd a', main).forEach((x, i) => { x.hidden = !(no ? String(i + 1).startsWith(q) : x.dataset.c.includes(q)); n += !x.hidden; }); $('#nihilq').hidden = !!n; return; } if (e.target.id !== 'cari') return; const q = e.target.value.toLowerCase().trim(); let n = 0; for (const r of $$('.row', main)) { r.hidden = !r.textContent.toLowerCase().includes(q); n += !r.hidden; } $('#nihil').hidden = !!n; });
 let tipT = 0;
 function tutupTip() { clearTimeout(tipT); $('#tip').hidden = true; }
 function tip(t, aksi, fn) { const el = $('#tip'); el.textContent = t; if (aksi) { const b = document.createElement('button'); b.className = 'txt'; b.textContent = aksi; b.onclick = () => { tutupTip(); fn(); }; el.append(b); } el.hidden = false; clearTimeout(tipT); tipT = setTimeout(tutupTip, aksi ? 7000 : 3200); }
